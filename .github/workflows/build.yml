@@ -1,0 +1,50 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      chave:
+        description: "Gerar chave de assinatura? (true/false)"
+        default: "false"
+env:
+  KS: ${{ secrets.KEYSTORE_BASE64 }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o "$(ls | grep -i '^projeto.zip$')"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/*.apk
+      - name: AAB assinado
+        if: env.KS != ''
+        run: |
+          echo "$KS" | base64 -d > $RUNNER_TEMP/k.jks
+          export KEYSTORE_FILE=$RUNNER_TEMP/k.jks KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} KEY_ALIAS=pipa KEY_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}
+          gradle bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: env.KS != ''
+        with:
+          name: aab
+          path: app/build/outputs/bundle/release/*.aab
+      - name: Gerar chave
+        if: github.event.inputs.chave == 'true'
+        run: |
+          keytool -genkeypair -keystore k.jks -alias pipa -keyalg RSA -keysize 2048 -validity 10000 -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEYSTORE_PASSWORD }}" -dname "CN=Pipa Brasil Realista"
+          base64 -w0 k.jks > k.txt
+      - uses: actions/upload-artifact@v4
+        if: env.KS != ''
+        with:
+          name: chave
+          path: k.txt
