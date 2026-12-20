@@ -7,15 +7,16 @@ on:
       chave:
         description: "Gerar chave de assinatura? (true/false)"
         default: "false"
+permissions:
+  contents: read
 env:
   KS: ${{ secrets.KEYSTORE_BASE64 }}
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Baixar codigo
+        run: git clone --depth 1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
       - run: unzip -o "$(ls | grep -i '^projeto.zip$')"
       - uses: actions/setup-java@v4
         with:
