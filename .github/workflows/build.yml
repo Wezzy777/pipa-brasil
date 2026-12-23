@@ -16,8 +16,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
-        run: git clone --depth 1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
-      - run: unzip -o "$(ls | grep -i '^projeto.zip$')"
+        run: git clone --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+      - name: Abrir o zip mais novo
+        run: |
+          ls -la
+          Z=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "Usando: $Z"
+          unzip -o "$Z"
+          grep -n "versionCode\|versionName" app/build.gradle.kts
+      - name: Configurar chaves do jogo
+        env:
+          FB_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FB_DB: ${{ vars.FIREBASE_DB_URL }}
+          FB_MAIL: ${{ vars.FEEDBACK_EMAIL }}
+          FB_PLAY: ${{ vars.PLAY_BUILD }}
+        run: |
+          F=app/src/main/java/com/pipa/mundo/Config.kt
+          sed -i "s|__FIREBASE_API_KEY__|$FB_KEY|; s|__FIREBASE_DB_URL__|$FB_DB|; s|__FEEDBACK_EMAIL__|$FB_MAIL|; s|__PLAY_BUILD__|$FB_PLAY|" "$F"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,26 +43,32 @@ jobs:
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
+          name: apk-teste-build-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
-      - name: AAB assinado
+      - name: APK e AAB assinados (Gustavo Costa)
         if: env.KS != ''
         run: |
           echo "$KS" | base64 -d > $RUNNER_TEMP/k.jks
           export KEYSTORE_FILE=$RUNNER_TEMP/k.jks KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} KEY_ALIAS=pipa KEY_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}
-          gradle bundleRelease --no-daemon
+          gradle assembleRelease bundleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         if: env.KS != ''
         with:
-          name: aab
+          name: apk-assinado-build-${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: env.KS != ''
+        with:
+          name: aab-play-build-${{ github.run_number }}
           path: app/build/outputs/bundle/release/*.aab
-      - name: Gerar chave
+      - name: Gerar chave em nome de Gustavo Costa
         if: github.event.inputs.chave == 'true'
         run: |
-          keytool -genkeypair -keystore k.jks -alias pipa -keyalg RSA -keysize 2048 -validity 10000 -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEYSTORE_PASSWORD }}" -dname "CN=Pipa Brasil Realista"
+          keytool -genkeypair -keystore k.jks -alias pipa -keyalg RSA -keysize 2048 -validity 10000 -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEYSTORE_PASSWORD }}" -dname "CN=Gustavo Costa, O=Pipa Brasil Realista, C=BR"
           base64 -w0 k.jks > k.txt
       - uses: actions/upload-artifact@v4
         if: github.event.inputs.chave == 'true'
         with:
           name: chave
           path: k.txt
+          
