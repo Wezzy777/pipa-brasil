@@ -33,6 +33,15 @@ jobs:
         run: |
           F=app/src/main/java/com/pipa/mundo/Config.kt
           sed -i "s|__FIREBASE_API_KEY__|$FB_KEY|; s|__FIREBASE_DB_URL__|$FB_DB|; s|__FEEDBACK_EMAIL__|$FB_MAIL|; s|__PLAY_BUILD__|$FB_PLAY|" "$F"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Gerar pacote HD (cenarios 4K, musica e efeitos)
+        run: |
+          pip install --quiet pillow numpy
+          python3 tools/gen_scenes.py app/src/main/java/com/pipa/mundo/Data.kt app/src/main/res/drawable-nodpi
+          python3 tools/gen_audio.py app/src/main/res/raw
+          du -sh app/src/main/res
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -64,11 +73,11 @@ jobs:
       - name: Gerar chave em nome de Gustavo Costa
         if: github.event.inputs.chave == 'true'
         run: |
-          keytool -genkeypair -keystore k.jks -alias pipa -keyalg RSA -keysize 2048 -validity 10000 -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEYSTORE_PASSWORD }}" -dname "CN=Gustavo Costa, O=Pipa Brasil Realista, C=BR"
+          keytool -genkeypair -keystore k.jks -alias pipa -keyalg RSA -keysize 2048 -validity 10000 -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEYSTORE_PASSWORD }}" -dname "CN=Gustavo Costa, O=Festival de Pipas Online, C=BR"
           base64 -w0 k.jks > k.txt
       - uses: actions/upload-artifact@v4
         if: github.event.inputs.chave == 'true'
         with:
           name: chave
           path: k.txt
-          
+          k.jks
